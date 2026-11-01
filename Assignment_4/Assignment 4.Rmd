@@ -1,0 +1,116 @@
+---
+title: "Assignment 4"
+output: html_document
+date: "2026-11-01"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+Pharmaceuticals <- read.csv("C:/Users/sophi/Downloads/Pharmaceuticals.csv")
+View(Pharmaceuticals)
+
+#Question 1
+
+# Selecting the 9 numerical variables
+df <- Pharmaceuticals[, 3:11]
+
+# Summarizing the data
+summary(df)
+
+# Scaling the data (z-score)
+df <- scale(df)
+summary(df)
+
+```
+The nine financial variables were standardized using z-scores because they have different scales. This gives them equal weight in the clustering process.
+
+```{r}
+library(factoextra)
+
+# Setting the seed for reproducibility
+set.seed(123)
+```
+K-Means was chosen to group firms with similar financial characteristics by minimizing the within-cluster sum of squares.
+K-Means uses random initial cluster centers, which can lead to different results. Using 25 random starts helps reduce the risk of obtaining a poor clustering solution
+
+```{r}
+# Determining the optimal number of clusters using the Elbow Method
+fviz_nbclust(df, kmeans, method = "wss", nstart = 25)
+
+# Determining the optimal number of clusters using the Silhouette Method
+set.seed(123)
+fviz_nbclust(df, kmeans, method = "silhouette", nstart = 25)
+
+```
+The Elbow Method does not show a clear elbow, while the Silhouette Method suggests k = 3 with the highest average silhouette width (about 0.28). So we choose three clusters for the K-Means analysis, although the separation between clusters is relatively weak.
+
+```{r}
+# Running K-Means clustering with 3 clusters
+set.seed(123)
+k3 <- kmeans(df, centers = 3, nstart = 25)
+
+# Displaying the size of each cluster
+k3$size
+
+# Displaying the cluster membership
+k3$cluster
+
+# Visualizing the clusters
+fviz_cluster(k3, data = df)
+
+```
+The nine financial variables were standardized to give them equal weight. K-Means clustering was applied using Euclidean distance and 25 random starts. Based on the Elbow and Silhouette Methods, three clusters were selected. The results show that Cluster 1 contains 4 firms, Cluster 2 contains 11 firms, and Cluster 3 contains 6 firms.
+
+```{r}
+#Question b:
+
+# Displaying the cluster centers
+k3$centers
+```
+The cluster centers are standardized values. Positive values are above the overall average of the 21 firms, while negative values are below it.
+
+Cluster 1 (4 firms): These firms have lower market capitalization, ROE, ROA, revenue growth, and net profit margins. But they have higher P/E ratios, beta, and asset turnover. This indicates that they are smaller firms with low profitability.
+
+Cluster 2 (11 firms): These firms have higher market capitalization, ROE, ROA, asset turnover, and net profit margins. They also have lower beta, P/E ratios, leverage, and revenue growth. This indicates that they are larger and more profitable firms.
+
+Cluster 3 (6 firms): These firms have lower market capitalization, P/E ratios, ROE, ROA, asset turnover, and net profit margins. But they have higher beta, leverage, and revenue growth. This indicates that they are smaller firms with higher growth but lower profitability.
+
+
+```{r}
+#Question c:
+
+# Combining the cluster assignments with the unused variables
+cluster_data <- data.frame(
+  Cluster = k3$cluster,
+  Pharmaceuticals[, 12:14]
+)
+
+# Comparing median recommendations across clusters
+table(cluster_data$Cluster, cluster_data$Median_Recommendation)
+
+# Comparing headquarters locations across clusters
+table(cluster_data$Cluster, cluster_data$Location)
+
+# Comparing stock exchanges across clusters
+table(cluster_data$Cluster, cluster_data$Exchange)
+
+```
+Cluster 1 (4 firms): The recommendations are mixed, with 2 Hold, 1 Moderate Buy, and 1 Strong Buy. The firms are located in four different countries, and all are listed on the NYSE.
+
+Cluster 2 (11 firms): Most firms are located in the US (8 out of 11), and all are listed on the NYSE. Hold is the most common recommendation (6 firms).
+
+Cluster 3 (6 firms): Most firms are located in the US (4 out of 6). Four are listed on the NYSE, one on NASDAQ, and one on AMEX. Moderate Buy is the most common recommendation (3 firms).
+
+The main pattern is that most firms are listed on the NYSE, especially in Clusters 1 and 2. Clusters 2 and 3 also have a majority of US-based firms. But the recommendations are mixed across the clusters.
+
+```{r}
+#Question d: Naming the clusters
+```
+Cluster 1: High-Valuation, Low-Profitability Firms (These firms have higher P/E ratios but lower profitability and revenue growth.)
+
+Cluster 2: Large and Profitable Firms (These firms have higher market capitalization, ROE, ROA, and net profit margins.)
+
+Cluster 3: High-Growth, High-Leverage Firms (These firms have higher revenue growth and leverage but lower profitability.)
