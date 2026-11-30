@@ -1,0 +1,277 @@
+---
+title: "Assignment 5"
+output: html_document
+date: "2026-11-28"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+```{r}
+cereals <- read.csv("C:/Users/sophi/Downloads/Cereals.csv")
+head(cereals)
+str(cereals)
+dim(cereals)
+library(cluster)
+
+# Checking for missing values
+colSums(is.na(cereals))
+
+# Removing observations with missing values
+df <- cereals
+df <- na.omit(df)
+
+# Examining the cleaned dataset
+head(df)
+dim(df)
+
+# Verifying that no missing values remain
+sum(is.na(df))
+
+```
+
+The original dataset contains 77 observations and 16 variables. An examination of the dataset reveals four missing values across three variables: carbohydrates, sugars, and potassium. After removing all observations with missing values, the dataset contains 74 observations and 16 variables.
+
+Question 1: Applying hierarchical clustering
+
+```{r}
+
+# Assigning cereal names as row names
+rownames(df) <- df$name
+
+# Selecting numerical variables
+df_numeric <- df[, -c(1:3)]
+
+# Examining the numerical dataset
+head(df_numeric)
+dim(df_numeric)
+
+# Standardizing the numerical variables
+df_scaled <- scale(df_numeric)
+
+# Examining the standardized data
+head(df_scaled)
+
+# Computing the dissimilarity matrix using Euclidean distance
+d <- dist(df_scaled, method = "euclidean")
+
+```
+
+Since hierarchical clustering is sensitive to the scale of the variables, we standardize the 13 numerical variables before computing the Euclidean distance. This prevents variables measured on larger scales, such as sodium and potassium, from dominating the clustering process simply because of their units of measurement.
+
+```{r}
+
+# Computing hierarchical clustering using different linkage methods
+hc_single <- agnes(d, method = "single")
+hc_complete <- agnes(d, method = "complete")
+hc_average <- agnes(d, method = "average")
+hc_ward <- agnes(d, method = "ward")
+
+# Comparing agglomerative coefficients
+print(hc_single$ac)
+print(hc_complete$ac)
+print(hc_average$ac)
+print(hc_ward$ac)
+
+```
+
+The agglomerative coefficients obtained using single, complete, average, and Ward linkage are 0.6068, 0.8354, 0.7766, and 0.9046, respectively. Since an agglomerative coefficient closer to 1 indicates a stronger clustering structure, we choose Ward's method, which yields the highest coefficient among the four linkage methods.
+
+Question 2: Determining the number of clusters
+
+```{r}
+
+# Plotting the dendrogram using Ward's method
+pltree(hc_ward, cex = 0.6, hang = -1,
+       main = "Dendrogram Using Ward's Method")
+
+# Converting the AGNES object into an hclust object
+hc <- as.hclust(hc_ward)
+
+# Plotting the dendrogram using Ward's method
+plot(hc, cex = 0.6, hang = -1,
+     main = "Dendrogram Using Ward's Method")
+
+# Drawing rectangles around the five clusters
+rect.hclust(hc, k = 5, border = 1:5)
+
+```
+
+The dendrogram shows a relatively large gap between heights of 10 and 13. Cutting the dendrogram at a height of 12 gives us five clusters. We therefore choose five clusters to avoid grouping relatively dissimilar cereals together. The colored rectangles also show that the clusters differ in size, with the smallest cluster containing only three cereals.
+
+Question 3: Examining the structure and stability of the clusters
+
+```{r}
+
+# Assigning cereals to five clusters
+clusters <- cutree(hc, k = 5)
+
+# Examining cluster assignments
+clusters
+
+# Examining the number of cereals in each cluster
+table(clusters)
+
+# Computing cluster centroids
+cluster_centroids <- aggregate(df_numeric,
+                               by = list(Cluster = clusters),
+                               FUN = mean)
+
+# Examining cluster centroids
+round(cluster_centroids, 2)
+
+```
+
+The five clusters differ in size and nutritional characteristics. Clusters 2, 3, and 4 are similar in size, while clusters 1 and 5 contain only 3 and 9 cereals, respectively. Cluster 1 contains cereals with high fiber and protein content, while cluster 2 has the highest average calorie and fat content. Cereals in cluster 3 are high in sugar and low in fiber and protein. Cluster 4 has the highest average sodium and carbohydrate content. Finally, cluster 5 contains cereals with the lowest average sugar, sodium, and fat content.
+
+```{r}
+
+# Setting the seed for reproducibility
+set.seed(123)
+
+# Randomly partitioning the standardized dataset
+index <- sample(1:nrow(df_scaled), size = nrow(df_scaled)/2)
+
+partition_A <- df_scaled[index, ]
+partition_B <- df_scaled[-index, ]
+
+# Examining the dimensions of the two partitions
+dim(partition_A)
+dim(partition_B)
+
+# Computing the Euclidean distance for partition A
+d_A <- dist(partition_A, method = "euclidean")
+
+# Applying hierarchical clustering to partition A
+hc_A <- agnes(d_A, method = "ward")
+
+# Assigning cereals in partition A to five clusters
+clusters_A <- cutree(as.hclust(hc_A), k = 5)
+
+# Examining cluster sizes
+table(clusters_A)
+
+# Computing cluster centroids for partition A
+centroids_A <- aggregate(partition_A,
+                         by = list(Cluster = clusters_A),
+                         FUN = mean)
+
+# Examining cluster centroids
+round(centroids_A, 2)
+
+# Removing the cluster identifier from the centroids
+centroids_matrix <- as.matrix(centroids_A[, -1])
+
+# Computing Euclidean distances to each centroid
+distances_B <- sapply(1:nrow(centroids_matrix), function(i) {
+  sqrt(rowSums(sweep(partition_B, 2, centroids_matrix[i, ], "-")^2))
+})
+
+# Assigning cereals to the closest centroid
+clusters_B <- max.col(-distances_B, ties.method = "first")
+names(clusters_B) <- rownames(partition_B)
+
+# Examining cluster assignments
+clusters_B
+
+# Examining cluster sizes
+table(clusters_B)
+
+# Extracting the original cluster assignments for partition B
+clusters_full_B <- clusters[names(clusters_B)]
+
+# Comparing cluster assignments
+comparison <- table(Full_Data = clusters_full_B,
+                    Partition_B = clusters_B)
+
+comparison
+
+# Matching cluster labels
+matching <- c(5, 1, 3, 4, 2)
+clusters_B_matched <- matching[clusters_B]
+
+# Counting consistent cluster assignments
+sum(clusters_B_matched == clusters_full_B)
+
+# Computing the percentage of consistent assignments
+mean(clusters_B_matched == clusters_full_B) * 100
+
+```
+
+After matching the cluster labels, we find that 72.97% of the cereals in partition B remain in their original clusters. Cluster 3 is the most stable, as all 10 cereals remain together. In contrast, cereals from cluster 2 are distributed across four different clusters. Overall, the clusters are relatively stable, although some assignments change when using a different sample. However, this result is based on only one random partition of the data.
+
+Question 4 : Identifying a cluster of healthy cereals
+
+```{r}
+
+# Selecting relevant nutritional variables
+df_healthy <- df_numeric[, c("calories", "protein", "fat",
+                             "sodium", "fiber", "carbo",
+                             "sugars", "potass", "vitamins")]
+
+# Examining the selected variables
+head(df_healthy)
+
+# Adjusting nutritional measurements for serving weight
+df_healthy <- sweep(df_healthy, 1, df_numeric$weight, "/")
+
+# Examining the adjusted data
+head(df_healthy)
+
+# Standardizing the nutritional variables
+df_healthy_scaled <- scale(df_healthy)
+
+# Computing the Euclidean distance
+d_healthy <- dist(df_healthy_scaled, method = "euclidean")
+
+# Applying hierarchical clustering using Ward's method
+hc_healthy <- agnes(d_healthy, method = "ward")
+
+# Plotting the dendrogram
+pltree(hc_healthy, cex = 0.6, hang = -1,
+       main = "Dendrogram Based on Nutritional Characteristics")
+
+# Examining the last ten merging heights
+tail(as.hclust(hc_healthy)$height, 10)
+
+
+# Converting the AGNES object into an hclust object
+hc_healthy_tree <- as.hclust(hc_healthy)
+
+# Plotting the dendrogram
+plot(hc_healthy_tree, cex = 0.6, hang = -1,
+     main = "Dendrogram Based on Nutritional Characteristics")
+
+# Drawing rectangles around the seven clusters
+rect.hclust(hc_healthy_tree, k = 7, border = 1:7)
+
+# Assigning cereals to seven clusters
+clusters_healthy <- cutree(hc_healthy_tree, k = 7)
+
+# Examining cluster sizes
+table(clusters_healthy)
+
+# Computing cluster centroids
+centroids_healthy <- aggregate(df_healthy,
+                               by = list(Cluster = clusters_healthy),
+                               FUN = mean)
+
+# Examining cluster centroids
+round(centroids_healthy, 2)
+
+# Identifying the cereals belonging to cluster 6
+df_healthy[clusters_healthy == 6, ]
+
+# Examining the cereals belonging to cluster 1
+df_healthy[clusters_healthy == 1, ]
+
+```
+
+Since our objective is to identify healthy cereals, we only consider nutritional variables and adjust them for differences in serving weight. We normalize the data because the variables are measured in different units. However, we could assign higher weights to variables such as sugar, sodium, fiber, and protein depending on their importance for a healthy diet.
+
+Based on the dendrogram, we choose seven clusters. After comparing the cluster centroids, we select cluster 6 because it has the lowest average sugar, sodium, and fat content. Although cluster 1 has higher fiber and protein content, it also has a higher sodium content. Moreover, cluster 6 contains eight different cereals, allowing schools to offer a different cereal each day. Our choice is based on the nutritional characteristics of the cereals.
+
+
+
